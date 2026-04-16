@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ChordBoy Pro - Crystal Sound</title>
+    <style>
+        :root {
+            --bg: #0d0d0f;
+            --panel: #1a1a21;
+            --accent: #00ffcc; 
+            --text: #ffffff;
+            --knob-bg: #252530;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .container {
+            background-color: var(--panel);
+            width: 95vw;
+            max-width: 420px;
+            padding: 20px;
+            border-radius: 40px;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.7);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            border: 1px solid #333;
+        }
+
+        .top-bar { display: flex; gap: 8px; }
+        .top-btn {
+            flex: 1;
+            background: var(--knob-bg);
+            border: 1px solid #444;
+            padding: 10px;
+            border-radius: 12px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .top-btn span { color: var(--accent); font-size: 16px; display: block; }
+
+        #display {
+            background: #000;
+            height: 100px;
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border: 2px solid #222;
+        }
+        #chord-name { font-size: 40px; font-weight: 900; color: var(--accent); text-shadow: 0 0 15px rgba(0,255,204,0.4); }
+
+        /* Controles Lado a Lado */
+        .controls-row {
+            display: flex;
+            justify-content: space-evenly;
+            align-items: center;
+            padding: 15px 0;
+            background: rgba(255,255,255,0.03);
+            border-radius: 25px;
+        }
+
+        .control-group { text-align: center; }
+
+        .knob-base {
+            width: 70px; height: 70px;
+            background: radial-gradient(circle, #2a2a35 0%, #111 100%);
+            border-radius: 50%;
+            border: 3px solid #333;
+            position: relative;
+            cursor: ns-resize;
+            box-shadow: 0 5px 10px rgba(0,0,0,0.5);
+        }
+        .knob-indicator {
+            position: absolute;
+            width: 4px; height: 20px;
+            background: var(--accent);
+            top: 5px; left: 50%;
+            transform: translateX(-50%) rotate(-140deg);
+            transform-origin: 2px 30px;
+            border-radius: 2px;
+        }
+
+        .joy-base {
+            width: 100px; height: 100px;
+            background: #111;
+            border-radius: 50%;
+            border: 3px solid #333;
+            position: relative;
+            box-shadow: inset 0 5px 15px rgba(0,0,0,0.6);
+        }
+        .joy-stick {
+            width: 42px; height: 42px;
+            background: linear-gradient(145deg, #444, #222);
+            border-radius: 50%;
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            border: 1px solid #666;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.8);
+        }
+
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        .btn {
+            background: var(--knob-bg);
+            border: none;
+            padding: 18px 0;
+            border-radius: 15px;
+            color: #fff;
+            font-weight: bold;
+            box-shadow: 0 5px 0 #000;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .btn.active { transform: translateY(3px); box-shadow: 0 1px 0 #000; background: var(--accent); color: #000; }
+        
+        .label { font-size: 10px; color: #888; text-transform: uppercase; margin-top: 8px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="top-bar">
+        <button class="top-btn" id="key-btn">TOM <span>C</span></button>
+        <button class="top-btn" id="bpm-btn">BPM <span>110</span></button>
+    </div>
+
+    <div id="display">
+        <div id="chord-name">PRONTO</div>
+    </div>
+
+    <div class="controls-row">
+        <div class="control-group">
+            <div class="knob-base" id="vol-knob">
+                <div class="knob-indicator" id="vol-indicator"></div>
+            </div>
+            <div class="label">Volume</div>
+        </div>
+
+        <div class="control-group">
+            <div class="joy-base" id="joy-base">
+                <div class="joy-stick" id="joy-stick"></div>
+            </div>
+            <div class="label">Analógico</div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <button class="btn" data-degree="1">I</button>
+        <button class="btn" data-degree="2">II</button>
+        <button class="btn" data-degree="3">III</button>
+        <button class="btn" data-degree="4">IV</button>
+        <button class="btn" data-degree="5">V</button>
+        <button class="btn" data-degree="6">VI</button>
+        <button class="btn" data-degree="7">VII</button>
+    </div>
+</div>
+
+<script>
+    class CrystalSynth {
+        constructor() {
+            this.ctx = null;
+            this.master = null;
+            this.filter = null;
+            this.activeVoices = [];
+            this.vol = 0.5;
+            this.fadeTime = 0.04; 
+        }
+
+        init() {
+            if (this.ctx) return;
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            this.master = this.ctx.createGain();
+            this.filter = this.ctx.createBiquadFilter();
+            
+            this.master.gain.value = this.vol;
+            this.filter.type = 'lowpass';
+            this.filter.frequency.value = 8000; // Começa bem aberto para não abafar
+            this.filter.Q.value = 1.2;
+
+            this.filter.connect(this.master);
+            this.master.connect(this.ctx.destination);
+        }
+
+        playChord(freqs) {
+            this.init();
+            const now = this.ctx.currentTime;
+
+            // Crossfade suave para evitar estalos
+            const oldVoices = this.activeVoices;
+            oldVoices.forEach(v => {
+                v.gain.gain.cancelScheduledValues(now);
+                v.gain.gain.setValueAtTime(v.gain.gain.value, now);
+                v.gain.gain.exponentialRampToValueAtTime(0.001, now + this.fadeTime);
+                setTimeout(() => v.oscs.forEach(o => o.stop()), this.fadeTime * 1000 + 50);
+            });
+            this.activeVoices = [];
+
+            freqs.forEach(f => {
+                const g = this.ctx.createGain();
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                
+                // Mix de formas de onda para som mais rico e nada abafado
+                osc1.type = 'sawtooth'; 
+                osc1.frequency.setValueAtTime(f, now);
+                osc2.type = 'triangle';
+                osc2.frequency.setValueAtTime(f * 1.005, now); // Leve desafinação para chorus natural
+                
+                g.gain.setValueAtTime(0, now);
+                g.gain.linearRampToValueAtTime(0.15, now + this.fadeTime);
+
+                osc1.connect(g);
+                osc2.connect(g);
+                g.connect(this.filter);
+                
+                osc1.start();
+                osc2.start();
+                this.activeVoices.push({ oscs: [osc1, osc2], gain: g });
+            });
+        }
+
+        stopAll() {
+            const now = this.ctx ? this.ctx.currentTime : 0;
+            this.activeVoices.forEach(v => {
+                v.gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                setTimeout(() => v.oscs.forEach(o => o.stop()), 150);
+            });
+            this.activeVoices = [];
+        }
+
+        setVolume(v) {
+            this.vol = v;
+            if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
+        }
+
+        updateFilter(val) {
+            if (!this.filter) return;
+            // Mapeia o joystick para o brilho do som (de 800Hz a 12000Hz)
+            const freq = 800 + (val * 11200);
+            this.filter.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.05);
+        }
+    }
+
+    const synth = new CrystalSynth();
+    const notes = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+    const majorScale = [0, 2, 4, 5, 7, 9, 11];
+    let state = { key: 0, degree: null, joyX: 0, joyY: 0, lastHash: "" };
+
+    function refresh() {
+        if (!state.degree) {
+            document.getElementById('chord-name').innerText = "--";
+            synth.stopAll();
+            state.lastHash = "";
+            return;
+        }
+
+        const rootIdx = (state.key + majorScale[state.degree - 1]) % 12;
+        let intervals = [0, 7];
+        let suf = "";
+
+        if (state.joyX < -0.3) { intervals.push(3); suf = "m"; } 
+        else { intervals.push(4); }
+
+        if (state.joyY > 0.4) { intervals.push(10); suf += "7"; }
+        if (state.joyY < -0.5) { intervals = [0, 5, 7]; suf = "sus4"; }
+
+        const hash = `${rootIdx}-${intervals.join(',')}`;
+        if (hash === state.lastHash) return;
+        state.lastHash = hash;
+
+        const freqs = intervals.map(i => 440 * Math.pow(2, (rootIdx + 48 + i - 69) / 12));
+        document.getElementById('chord-name').innerText = notes[rootIdx] + suf;
+        synth.playChord(freqs);
+    }
+
+    // Controle de Volume (Knob)
+    const volKnob = document.getElementById('vol-knob');
+    let vStart = 0;
+    volKnob.addEventListener('pointerdown', e => {
+        vStart = e.clientY;
+        const move = ev => {
+            const delta = vStart - ev.clientY;
+            let newVol = Math.max(0, Math.min(1, synth.vol + delta * 0.01));
+            synth.setVolume(newVol);
+            document.getElementById('vol-indicator').style.transform = `translateX(-50%) rotate(${(newVol * 280) - 140}deg)`;
+            vStart = ev.clientY;
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), {once:true});
+    });
+
+    // Joystick
+    const joyBase = document.getElementById('joy-base');
+    const joyStick = document.getElementById('joy-stick');
+    joyBase.addEventListener('pointerdown', e => {
+        joyBase.setPointerCapture(e.pointerId);
+        const move = ev => {
+            const r = joyBase.getBoundingClientRect();
+            let x = (ev.clientX - r.left - r.width/2) / (r.width/2);
+            let y = (ev.clientY - r.top - r.height/2) / (r.height/2);
+            x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
+            state.joyX = x; state.joyY = -y;
+            joyStick.style.left = `${50 + x*35}%`; 
+            joyStick.style.top = `${50 + y*35}%`;
+            synth.updateFilter((y + 1) / 2);
+            if (state.degree) refresh();
+        };
+        const up = () => {
+            state.joyX = 0; state.joyY = 0;
+            joyStick.style.left = '50%'; joyStick.style.top = '50%';
+            joyBase.removeEventListener('pointermove', move);
+            if (state.degree) refresh();
+        };
+        joyBase.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up, {once:true});
+    });
+
+    // Botões
+    document.querySelectorAll('.btn').forEach(btn => {
+        btn.addEventListener('pointerdown', () => {
+            state.degree = parseInt(btn.dataset.degree);
+            btn.classList.add('active');
+            refresh();
+        });
+    });
+
+    window.addEventListener('pointerup', (e) => {
+        if (!e.target.classList.contains('btn')) {
+            state.degree = null;
+            document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+            refresh();
+        }
+    });
+
+    document.getElementById('key-btn').addEventListener('click', function() {
+        state.key = (state.key + 1) % 12;
+        this.querySelector('span').innerText = notes[state.key];
+        if (state.degree) { state.lastHash = ""; refresh(); }
+    });
+</script>
+</body>
+</html>
